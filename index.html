@@ -1,0 +1,222 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>gaem</title>
+</head>
+<body>
+<script type="module">
+   import kaplay from 'https://cdn.jsdelivr.net/npm/kaplay@3001.0.19/+esm';
+
+    kaplay({
+        buttons: {
+            left: { keyboard: ["left", "a"] },
+            right: { keyboard: ["right", "d"] },
+            up: { keyboard: ["up", "w"] },
+            down: { keyboard: ["down", "s"] },
+            restart: { keyboard: "r" },
+        }
+    });
+    scene("main", () => {
+        let isPaused = false;
+        let canShoot = true;
+        let shotCount = 0;
+        let enemyCount = 0;
+        let isSpawning = false;
+
+        function spawnBullet(x, y) {
+            const dir = mousePos().sub(vec2(x, y)).unit();
+            add([
+                rect(10, 10),
+                pos(x, y),
+                color(100, 255, 200),
+                outline(2),
+                area(),
+                anchor("center"),
+                offscreen({ destroy: true }),
+                move(dir, 800),
+                "bullet",
+            ]);
+        }
+
+        function spawnExplosion(x, y) {
+            const dir = mousePos().sub(vec2(x, y)).unit();
+            add([
+                rect(30, 30),
+                pos(x, y),
+                color(255, 165, 0),
+                outline(4),
+                area(),
+                anchor("center"),
+                move(dir, 300),
+                scale(1),
+                offscreen({ destroy: true }),
+                "explosion",
+            ]);
+        }
+
+        function spawnEnemy(x, y) {
+            enemyCount++;
+            return add([
+                rect(40, 40),
+                pos(x, y),
+                color(255, 100, 100),
+                outline(4),
+                area(),
+                anchor("center"),
+                "enemy",
+                { speed: 120, health: 3 }
+            ]);
+        }
+
+        function spawnWave() {
+            for (let i = 0; i < 8; i++) {
+                spawnEnemy(rand(50, width() - 50), rand(50, 300));
+            }
+        }
+
+        const player = add([
+            rect(80, 80),
+            pos(width() / 2, height() - 100),
+            color(34, 122, 130),
+            outline(4),
+            area(),
+            anchor("center"),
+            "player",
+            { health: 10, maxHealth: 10 }
+        ]);
+
+        const healthBar = add([
+            rect(200, 20),
+            pos(20, 20),
+            color(255, 0, 0),
+            fixed(),
+        ]);
+
+        const healthBarInner = healthBar.add([
+            rect(200, 20),
+            color(0, 255, 0),
+        ]);
+
+        function gameOver() {
+            isPaused = true;
+            healthBarInner.width = 0;
+            addKaboom(player.pos);
+            destroy(player);
+            add([
+                text("GAME OVER - Press R"),
+                pos(center()),
+                anchor("center")
+            ]);
+        }
+
+        spawnWave();
+
+        onUpdate(() => {
+            const currentHP = player.exists() ? Math.max(0, player.health) : 0;
+            healthBarInner.width = (currentHP / 10) * 200;
+
+            if (isPaused) return;
+
+			//TODO <- to grab attention
+			if (player.exists()) {
+			//	camPos(player.pos);
+			}
+
+            if (enemyCount <= 0 && !isSpawning) {
+                isSpawning = true;
+                wait(2, () => {
+                    if (!isPaused) {spawnWave();}
+					if (player.health <= 8) {
+						player.health += 2;
+					}
+                    isSpawning = false;
+                });
+            }
+
+            const moveSpeed = 400;
+            if (isButtonDown("left")) player.move(-moveSpeed, 0);
+            if (isButtonDown("right")) player.move(moveSpeed, 0);
+            if (isButtonDown("up")) player.move(0, -moveSpeed);
+            if (isButtonDown("down")) player.move(0, moveSpeed);
+
+            player.pos.x = clamp(player.pos.x, 40, width() - 40);
+            player.pos.y = clamp(player.pos.y, 40, height() - 40);
+        });
+
+        onUpdate("explosion", (exp) => {
+            exp.scale = exp.scale.add(vec2(dt() * 4)); 
+            if (exp.scale.x > 15) destroy(exp);
+        });
+
+        onUpdate("enemy", (enemy) => {
+            if (isPaused || !player.exists()) return;
+            enemy.move(player.pos.sub(enemy.pos).unit().scale(enemy.speed));
+        });
+
+        onMouseDown(() => {
+            if (isPaused || !canShoot) return;
+            shotCount = 1;
+            if (shotCount >= 10) {
+                spawnExplosion(player.pos.x, player.pos.y);
+                shake(15);
+                shotCount = 0;
+            } else {
+                spawnBullet(player.pos.x, player.pos.y);
+            }
+            canShoot = false;
+            wait(0.2, () => canShoot = true);
+        });
+
+        onMousePress("right", () => {
+            if (isPaused || !player.exists()) return;
+			if (player.health > 4) {
+            	spawnExplosion(player.pos.x, player.pos.y);
+            	shake(15);
+            	player.health -= 4;
+			}
+            if (player.health <= 0) {
+                gameOver();
+            } else {
+                player.color = rgb(255, 0, 0);
+                wait(0.1, () => player.color = rgb(34, 122, 130));
+            }
+        });
+        onCollide("bullet", "enemy", (b, e) => {
+            destroy(b);
+            e.health -= 1;
+            if (e.health <= 0) {
+                destroy(e);
+                enemyCount--;
+                addKaboom(e.pos);
+            }
+        });
+
+        onCollide("explosion", "enemy", (exp, en) => {
+            destroy(en);
+            enemyCount--;
+            shake(10);
+            addKaboom(en.pos);
+        });
+
+        onCollide("player", "enemy", (p, e) => {
+            p.health -= 2;
+            destroy(e);
+            enemyCount--;
+            if (p.health <= 0) {
+                gameOver();
+            } else {
+                shake(5);
+                p.color = rgb(255, 0, 0);
+                wait(0.1, () => p.color = rgb(34, 122, 130));
+            }
+        });
+		if (player.health > 10) { player.health = 10; }
+        onKeyPress("r", () => go("main"));
+        setBackground(Color.fromHex(0xfcef8d));
+    });
+
+    go("main");
+</script>
+</body>
+</html>
