@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html>
 <head>
@@ -15,8 +14,28 @@
             up: { keyboard: ["up", "w"] },
             down: { keyboard: ["down", "s"] },
             restart: { keyboard: "r" },
+			pause: { keyboard: "p" },
+			unpause: { keyboard: "u" },
         }
     });
+	scene("shop", () => {
+ 		add([
+			text("TEST TEST TEST"),
+			pos(center().x, center().y - 150),
+			anchor("center"),
+			color(0,0,0),
+
+		]);
+		add([
+			text("Press space to exit shop", { size: 24, font: "impact"}),
+			pos(center().x, center().y + 400),
+			anchor("center"),
+			color(10,10,10),
+		]);
+		onKeyPress("space", () => {
+			go("main");
+		});
+	});
     scene("main", () => {
         let isPaused = false;
         let canShoot = true;
@@ -29,7 +48,7 @@
             add([
                 rect(10, 10),
                 pos(x, y),
-                color(100, 255, 200),
+                color(255, 0, 0),
                 outline(2),
                 area(),
                 anchor("center"),
@@ -116,6 +135,10 @@
             const currentHP = player.exists() ? Math.max(0, player.health) : 0;
             healthBarInner.width = (currentHP / 10) * 200;
 
+            if (isButtonPressed("pause") || isButtonPressed("unpause")) {
+                isPaused = !isPaused;
+            }
+
             if (isPaused) return;
 
 			//TODO <- to grab attention
@@ -126,12 +149,14 @@
             if (enemyCount <= 0 && !isSpawning) {
                 isSpawning = true;
                 wait(2, () => {
-                    if (!isPaused) {spawnWave();}
-					if (player.health <= 8) {
-						player.health += 2;
-					}
-                    isSpawning = false;
-                });
+						if (!isPaused) {spawnWave();}
+						if (player.health <= 8) {
+							player.health += 2;
+						}
+						go("shop");
+                    	isSpawning = false;
+					});
+                
             }
 
             const moveSpeed = 400;
